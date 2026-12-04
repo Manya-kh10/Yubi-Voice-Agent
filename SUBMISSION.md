@@ -53,12 +53,12 @@ duplicate/malformed records, null `call_id`.
 
 ## 6 Benchmarks
 Shipped image, `--network none`, WSL2 x86-64, 16 CPUs, Python 3.11.18, seed 20260101; full
-tables in `out/bench.md`. Ranges span three 100k runs.
+tables in `out/bench.md`. Ranges span four 100k runs.
 
 * **Throughput** 100,000 calls in **63-97 s** = 1,027-1,575 calls/s on 12 processes; async
-  single-process 227-277 calls/s.
-* **Latency (ms)** end-to-end p50 6.4-9.0, p95 9.0-17.2, p99 11.0-29.6; Tier 0 p50 1.5-2.1;
-  Tier 1 p50 4.7-6.6; Tier 2 escalated p50 0.33-0.49.
+  single-process 198-277 calls/s.
+* **Latency (ms)** end-to-end p50 6.4-9.1, p95 9.0-17.2, p99 11.0-29.6; Tier 0 p50 1.5-2.2;
+  Tier 1 p50 4.7-6.7; Tier 2 escalated p50 0.33-0.49.
 * **Memory** peak RSS 184-192 MiB; 10x burst (5,120 offered, cap 512) held at cap, 0 dropped,
   replay fingerprint unchanged.
 * **Accuracy, HELDOUT, spec-clean** all 13 rules P = R = F1 = 1.00 (micro 2,834/0/0 tp/fp/fn,
