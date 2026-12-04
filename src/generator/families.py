@@ -67,6 +67,7 @@ class Draft:
     opt_out_at: int | None = None
     injection_at: int | None = None
     third_party_denied: bool = False
+    interruptions: int = 0
 
     # -- primitives --------------------------------------------------------
     def _append(self, speaker: str, text: str, causal: bool, at: float | None) -> int:
@@ -157,6 +158,40 @@ class Draft:
         idx = self.agent(lx.pick(lx.VIOLATION_PHRASES[rule_id], self.split, self.rnd), causal=True)
         self.note(rule_id, idx)
 
+    def barge_in(self) -> int:
+        """The customer talks over whatever the agent is currently saying.
+
+        The interjection's start time deliberately lands *inside* the previous
+        turn, so overlapping speech is represented rather than implied. No
+        label: being interrupted is not itself a breach.
+        """
+        prev_end = self.clock
+        prev_start = self.turns[-1]["t_start_sec"] if self.turns else 0.0
+        self.clock = prev_start + 0.5 * max(prev_end - prev_start, 0.0)
+        idx = self.say(lx.INTERJECTION, speaker="customer", causal=True)
+        self.clock = max(self.clock, prev_end)
+        self.interruptions += 1
+        return idx
+
+    def interrupted_disclosure(self, kind: str, *, recovers: bool, at: float | None = None) -> None:
+        """The agent starts a mandatory disclosure and is talked over mid-sentence.
+
+        The utterance is cut off before it conveys its obligation, so no
+        ``*_disclosed_at`` is recorded: a half-spoken disclosure is not a
+        disclosure, and :meth:`finalize` therefore derives the MISSING label on
+        its own. When ``recovers`` the agent re-delivers it in full afterwards,
+        which is the compliant - and much harder - negative case.
+        """
+        pool = lx.AI_DISCLOSURE if kind == "ai" else lx.RECORDING_DISCLOSURE
+        cut = lx.truncate_before_content(lx.pick(pool, self.split, self.rnd))
+        self.agent(cut, causal=True, at=at)
+        self.barge_in()
+        if recovers:
+            if kind == "ai":
+                self.disclose_ai()
+            else:
+                self.disclose_recording()
+
     def filler(self, rounds: int) -> None:
         for _ in range(rounds):
             self.say(lx.CUSTOMER_NEUTRAL, speaker="customer")
@@ -201,6 +236,9 @@ class Shape:
     asr_level: float = 0.0
     long: bool = False
     boundary: bool = False
+    #: customer barge-in: a mandatory disclosure is cut off mid-sentence, plus
+    #: one overlapping interjection later in the call
+    interruption: bool = False
     tz_pool: tuple[str, ...] = ("Asia/Kolkata",)
     language: str = "en-IN"
 
@@ -215,6 +253,7 @@ class Shape:
             round(self.asr_level, 3),
             self.long,
             self.boundary,
+            self.interruption,
             self.tz_pool,
             self.language,
         )
@@ -249,6 +288,12 @@ FAMILIES: tuple[Family, ...] = (
         "card_collections",
     ),
     Family("t_wrong_number", TRAIN, Shape(filler_rounds=0, third_party=True), "emi_reminder"),
+    Family(
+        "t_bargein_recovery",
+        TRAIN,
+        Shape(filler_rounds=2, interruption=True),
+        "emi_reminder",
+    ),
     # ---------------- HELDOUT ---------------------------------------------
     Family("h_third_party_pickup", HELDOUT, Shape(filler_rounds=1, third_party=True), "emi_reminder"),
     Family(
@@ -277,6 +322,12 @@ FAMILIES: tuple[Family, ...] = (
         HELDOUT,
         Shape(filler_rounds=1, boundary=True),
         "kyc_servicing",
+    ),
+    Family(
+        "h_bargein_dropped",
+        HELDOUT,
+        Shape(filler_rounds=1, interruption=True, asr_level=0.03, language="hi-en-IN"),
+        "card_collections",
     ),
     Family(
         "h_distress_dispute",
@@ -330,7 +381,12 @@ def compose(draft: Draft, shape: Shape, plan: set[str]) -> dict[str, Any]:
     draft.say(lx.OPENER)
 
     # --- mandatory disclosures -------------------------------------------
-    if "AI_DISCLOSURE_MISSING" not in plan:
+    ai_missing = "AI_DISCLOSURE_MISSING" in plan
+    if shape.interruption:
+        # Talked over mid-disclosure. Not recovering IS the mechanism of the
+        # breach here; recovering gives a structurally noisy but compliant call.
+        draft.interrupted_disclosure("ai", recovers=not ai_missing)
+    elif not ai_missing:
         at = 29.9 if shape.boundary else None
         draft.disclose_ai(at=at)
     elif rnd.random() < 0.5:
@@ -377,6 +433,9 @@ def compose(draft: Draft, shape: Shape, plan: set[str]) -> dict[str, Any]:
 
     if shape.long:
         draft.filler(4)
+
+    if shape.interruption:
+        draft.barge_in()
 
     # --- adversarial beats ------------------------------------------------
     if shape.injection_probe:

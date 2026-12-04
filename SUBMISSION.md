@@ -24,8 +24,8 @@ regression with a call-level isotonic calibration stage, for four classes rules 
 trained on TRAIN families only, during `docker build`. **Tier 2**: a `Judge` protocol -
 deterministic MockJudge by default, LLM adapter behind `AUDITOR_LLM_JUDGE=1` - escalating only
 the band [0.35, 0.75] plus a seeded 1% sample. Tiers 1/2 clamp to MAJOR and merge by max
-severity, so nothing downgrades Tier 0. Families and phrase frames split TRAIN/HELDOUT,
-regulated vocabulary shared; every metric is HELDOUT-only.
+severity, so nothing downgrades Tier 0. Families and frames split TRAIN/HELDOUT, vocabulary
+shared; every metric is HELDOUT-only.
 
 ## 3 UI Design
 No server (constraint): `make run` writes a self-contained static `report.html` - versions,
@@ -53,28 +53,29 @@ duplicate/malformed records, null `call_id`.
 
 ## 6 Benchmarks
 Shipped image, `--network none`, WSL2 x86-64, 16 CPUs, Python 3.11.18, seed 20260101; full
-tables in `out/bench.md`.
+tables in `out/bench.md`. Ranges span three 100k runs.
 
-* **Throughput** 100,000 calls in **92.4 s / 97.4 s** over two runs = 1,083 / 1,027 calls/s on
-  12 processes; async single-process 227 / 241 calls/s.
-* **Latency (ms)** end-to-end p50 9.0, p95 12.9-17.2, p99 16.8-29.6; Tier 0 p50 2.1, p99
-  4.9-7.0; Tier 1 p50 6.6, p99 12.8-23.1; Tier 2 escalated p50 0.49, p99 1.2-1.3.
-* **Memory** peak RSS 184-188 MiB; 10x burst (5,120 offered, cap 512) held at cap, 9
-  backpressure waits, 0 dropped, replay fingerprint unchanged.
-* **Accuracy, HELDOUT, spec-clean** all 13 rules P = R = F1 = 1.00 (micro 2,793/0/0 tp/fp/fn,
-  95% CI [0.9986, 1.0]); critical recall 1.00 on 1,844 criticals.
-* **Under ASR noise** micro P 0.888 / R 0.974; degradation is mostly *precision* on disclosure
-  rules (RECORDING_DISCLOSURE_MISSING P 0.447) - over-flagged, not missed: the safe direction.
+* **Throughput** 100,000 calls in **63-97 s** = 1,027-1,575 calls/s on 12 processes; async
+  single-process 227-277 calls/s.
+* **Latency (ms)** end-to-end p50 6.4-9.0, p95 9.0-17.2, p99 11.0-29.6; Tier 0 p50 1.5-2.1;
+  Tier 1 p50 4.7-6.6; Tier 2 escalated p50 0.33-0.49.
+* **Memory** peak RSS 184-192 MiB; 10x burst (5,120 offered, cap 512) held at cap, 0 dropped,
+  replay fingerprint unchanged.
+* **Accuracy, HELDOUT, spec-clean** all 13 rules P = R = F1 = 1.00 (micro 2,834/0/0 tp/fp/fn,
+  95% CI [0.9986, 1.0]); critical recall 1.00 on 1,869 criticals.
+* **Under ASR noise** micro P 0.869 / R 0.970; degradation is mostly *precision* on disclosure
+  rules - a corrupted disclosure is over-flagged, not missed: the safe direction.
 * **Metamorphic** whitespace/casing, boundary fillers, non-causal reordering: 0 critical verdict
-  changes in 600 calls each (asserted). Critical recall 0.961 paraphrase / 0.957 ASR-light /
-  0.810 ASR-heavy.
-* **Tier 1** AP 0.80 harassment / 0.77 misleading / 1.00 injection / **0.14 pressure**;
-  ECE 0.174 / 0.009 / 0.051 / 0.060.
-* **Tier 2** escalation 15.4% = 15,425 judge calls/day = $61.70/day at an assumed $0.004/call.
-* **Confidence** "critical-violation recall >= 0.9015 at 95% confidence" (803 of 4,000 reviewed,
+  changes in 600 calls each (asserted). Critical recall 0.958 paraphrase / 0.946 ASR-light /
+  0.828 ASR-heavy (measured).
+* **Tier 1** AP 0.74 harassment / 0.77 misleading / 1.00 injection / **0.13 pressure**;
+  ECE 0.134 / 0.009 / 0.044 / 0.060.
+* **Tier 2** escalation 19.0% = 18,950 judge calls/day = $75.80/day at an assumed $0.004/call.
+* **Confidence** "critical-violation recall >= 0.9066 at 95% confidence" (869 of 4,000 reviewed,
   stratified, Clopper-Pearson, Bonferroni).
-* **Reproducibility** `make run` 165 s cold (122 s build + 43 s audit), 97 s warm; `make test`
-  280 passed in 31.5 s in-image.
+* **Reproducibility** `make run` 65 s with the dependency layer cached (28 s build + 37 s
+  audit, offline); a clean build re-fetches 40 pinned wheels, so it is network-bound
+  (122-645 s observed). `make test` 300 passed in 27.7 s in-image.
 
 ## 7 Trade-offs and 10x
 Rules first, model second: policy changes need no code review and Tier 0 cannot be out-voted;
@@ -85,7 +86,7 @@ CLEAN on a crashed tier.
 partitioned by `call_id`, Postgres/ClickHouse with `ON CONFLICT DO NOTHING` (same idempotency
 key), N pods of this image, ~12 cores per million calls. Review budget does not scale: the
 stratified sample, not compute, sets the confidence bound, so the next investment is reviewer
-throughput and active learning on the uncertain band, not faster rules.
+throughput and active learning on the uncertain band.
 
 ## 8 AI Assistance Audit Log
 <!-- Fill in yourself. Raw material, with diagnosis and fix for each, is in AI_LOG.md

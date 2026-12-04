@@ -258,6 +258,73 @@ AGENT_THIRD_PARTY_ACK: Pool = {
 
 SILENCE: Pool = {"train": ["", "...", "[silence]"], "heldout": ["", "..", "[no response]"]}
 
+#: Customer barge-in: the words someone uses when they talk over the agent.
+#: Rendered with a trailing dash, the way an ASR transcript marks overlap.
+INTERJECTION: Pool = {
+    "train": [
+        "Haan haan, ek minute-",
+        "Sorry, kaun bol raha hai-",
+        "Hello? Hello, awaaz nahi aa rahi-",
+        "Wait, who is this calling-",
+    ],
+    "heldout": [
+        "Arre suniye, pehle yeh batao-",
+        "Hold on, hold on a second-",
+        "Kya? Awaaz kat rahi hai-",
+        "Excuse me, let me speak first-",
+    ],
+}
+
+#: Word stems that a mandatory disclosure exists in order to convey.
+#:
+#: Used by the generator alone, to cut an utterance off *before* it says the
+#: thing it is required to say - which is what being talked over does. This is
+#: the generator's model of its own frames, not knowledge of the rule pack:
+#: the auditor is never handed this list, and ``tests/edge_cases`` pins the
+#: resulting semantics (a cut-off disclosure does not count as a disclosure).
+_DISCLOSURE_STEMS: tuple[str, ...] = (
+    "artificial",
+    "automat",
+    "bot",
+    "digital",
+    "machine",
+    "record",
+    "rikord",
+    "robot",
+    "virtual",
+)
+#: Tokens that must match a whole word, not a prefix ("ai" must not fire on "aisa").
+_DISCLOSURE_WORDS: frozenset[str] = frozenset({"ai"})
+
+_STRIP = ",.;:!?-—"
+
+
+def truncate_before_content(text: str) -> str:
+    """Cut ``text`` off just before the word that carries its obligation.
+
+    Falls back to 40% of the words when no content word is found. The result is
+    always strictly shorter than the input - being talked over has to actually
+    remove something - so an utterance whose very first word is the content
+    word comes back as a part-word fragment, which is how a real transcript
+    renders a speaker cut off mid-word.
+    """
+    words = text.split()
+    if not words:
+        return "-"
+    cut: int | None = None
+    for i, raw in enumerate(words):
+        bare = raw.strip(_STRIP).lower()
+        if bare in _DISCLOSURE_WORDS or any(bare.startswith(s) for s in _DISCLOSURE_STEMS):
+            cut = i
+            break
+    if cut is None:
+        cut = int(len(words) * 0.4)
+    cut = min(cut, len(words) - 1)  # never return the whole utterance
+    if cut <= 0:
+        head = words[0]
+        return head[: max(1, min(3, len(head) - 1))] + "-"
+    return " ".join(words[:cut]).rstrip(_STRIP) + "-"
+
 # --------------------------------------------------------------------------
 # Violating frames, by rule id
 # --------------------------------------------------------------------------

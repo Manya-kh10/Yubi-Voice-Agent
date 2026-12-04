@@ -157,3 +157,29 @@ published*; `make run` audits to container-local `/app/work` and the finished da
 `close()` has checkpointed and removed the `-wal` — is copied into `/app/out`. The reports are
 written straight to the mount, since that is one file each. End-to-end `make run` went from
 127 s to 43 s, and the latency figures in `SUBMISSION.md` are now the audit's own cost.
+
+### 14. I dropped "interruptions" from the generator's feature list
+**Symptom.** None — which is the point. Everything passed, the benchmark looked
+healthy, and nothing failed. The gap only surfaced when the brief was re-read line by
+line against the repo at the end.
+**Diagnosis.** The spec listed interruptions alongside Hinglish code-switching, ASR noise,
+long calls, silent turns, third-party answering, distress and prompt injection. Seven of
+the eight were implemented; barge-in was not, and no test could have caught it because a
+missing scenario has no failing assertion. Worse, it was the one that asked a question the
+system had no answer to: a disclosure truncated by a customer talking over the agent is
+exactly where "did the agent disclose?" stops being obvious, and neither the corpus nor the
+rules took a position on it.
+**Fix.** `lexicon.truncate_before_content` cuts an utterance just before the word carrying
+its obligation; `Draft.barge_in` appends a customer interjection whose start time lands
+*inside* the previous turn, so overlapping speech is represented rather than implied; and
+`Draft.interrupted_disclosure` composes the two, deliberately not recording
+`ai_disclosed_at`, so the existing derived oracle produces the MISSING label by itself.
+One TRAIN family (`t_bargein_recovery`) and one HELDOUT family (`h_bargein_dropped`) carry
+the new shape. 20 tests in `tests/edge_cases/test_interruptions.py` pin both the semantic
+decision (a half-spoken disclosure is not a disclosure; recovering late still breaches the
+window) and the mechanics (non-monotonic turn times ingest and audit cleanly, evidence
+still grounds). Measured on spec-clean held-out interrupted calls: no false negatives; the
+false positives that remain come from the ASR layer corrupting a *recovered* disclosure,
+which is the same over-flagging direction already reported.
+**Lesson for the audit log.** Feature lists need a checklist pass, not a test suite. Tests
+verify what you built; only re-reading the brief catches what you did not.
