@@ -1,0 +1,12 @@
+.venv/
+.git/
+.gitignore
+out/
+artifacts/
+**/__pycache__/
+**/*.pyc
+.pytest_cache/
+.hypothesis/
+*.db
+*.db-wal
+*.db-shm

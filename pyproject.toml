@@ -1,0 +1,42 @@
+[project]
+name = "voice-agent-safety-auditor"
+version = "0.1.0"
+description = "Safety & invariant verification framework for autonomous voice agents at 100k calls/day"
+requires-python = "==3.11.*"
+dependencies = [
+    "pydantic==2.11.7",
+    "PyYAML==6.0.2",
+    "numpy==2.2.6",
+    "scipy==1.15.3",
+    "scikit-learn==1.6.1",
+    "joblib==1.5.1",
+    "threadpoolctl==3.6.0",
+    "annotated-types==0.7.0",
+    "pydantic-core==2.33.2",
+    "typing-extensions==4.14.0",
+    "typing-inspection==0.4.1",
+    "tzdata==2025.2",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==8.4.1",
+    "pytest-asyncio==1.0.0",
+    "hypothesis==6.135.14",
+]
+
+[project.scripts]
+auditor = "auditor.cli:main"
+
+[build-system]
+requires = ["setuptools==80.9.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = ["ignore::DeprecationWarning"]

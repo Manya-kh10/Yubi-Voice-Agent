@@ -1,0 +1,2 @@
+[console_scripts]
+auditor = auditor.cli:main

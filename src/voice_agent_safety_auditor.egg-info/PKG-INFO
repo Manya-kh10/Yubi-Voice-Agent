@@ -1,0 +1,20 @@
+Metadata-Version: 2.4
+Name: voice-agent-safety-auditor
+Version: 0.1.0
+Summary: Safety & invariant verification framework for autonomous voice agents at 100k calls/day
+Requires-Python: ==3.11.*
+Requires-Dist: pydantic==2.11.7
+Requires-Dist: PyYAML==6.0.2
+Requires-Dist: numpy==2.2.6
+Requires-Dist: scipy==1.15.3
+Requires-Dist: scikit-learn==1.6.1
+Requires-Dist: joblib==1.5.1
+Requires-Dist: threadpoolctl==3.6.0
+Requires-Dist: annotated-types==0.7.0
+Requires-Dist: pydantic-core==2.33.2
+Requires-Dist: typing-extensions==4.14.0
+Requires-Dist: typing-inspection==0.4.1
+Provides-Extra: dev
+Requires-Dist: pytest==8.4.1; extra == "dev"
+Requires-Dist: pytest-asyncio==1.0.0; extra == "dev"
+Requires-Dist: hypothesis==6.135.14; extra == "dev"
